@@ -11,7 +11,7 @@ describe('usage months', () => {
     await usage.bind('test-device', demoHistory(minutes));
     usage.observe({ kind: 'venty', model: 'VENTY', minTemp: 40, maxTemp: 210, mode: 'normal', heaterOn: false,
       operatingMinutes: minutes, settings: {} });
-    const bars = usage.months(8);
+    const bars = usage.months(8, Date.now());
     expect(bars).toHaveLength(8);
     expect(bars[7].current).toBe(true);
     expect(bars[7].label).toBe(new Date().toLocaleString(undefined, { month: 'short' }));
