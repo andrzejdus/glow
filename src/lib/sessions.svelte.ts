@@ -667,7 +667,8 @@ class Sessions {
       const files = [...this.details].map(([id, d]) => ({ dev: this.key, name: String(id), bytes: new Blob([JSON.stringify(d)]).size }));
       return report([{ dev: this.key, list: this.list }], files, this.pinned());
     }
-    this.flush();
+    // Only reads: saving the running session here would change `list`, and with it whatever asked
+    // for the size because the list changed (Settings did, a thousand times per sample).
     const files = await sessionStore.files();
     return report(await this.logs(files), files, this.pinned());
   }

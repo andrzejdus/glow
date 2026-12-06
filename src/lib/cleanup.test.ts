@@ -134,6 +134,19 @@ describe('session history clean-up', () => {
     expect(d.prefs.get(`usage:${A}`)).toBe('[{"t":1}]');
   });
 
+  it('reads the size without saving: Settings asks when the list changes, and a save changes the list', async () => {
+    const sessions = await launch();
+    await sessions.bind(A);
+    sessions.observe(state({ heaterOn: true, currentTemp: 100 }));
+    const list = sessions.list;
+    const saveDetail = vi.spyOn(current.store!, 'saveDetail');
+    const saveIndex = vi.spyOn(current.store!, 'saveIndex');
+    expect((await sessions.storage()).count).toBe(1);
+    expect(sessions.list).toBe(list);
+    expect(saveDetail).not.toHaveBeenCalled();
+    expect(saveIndex).not.toHaveBeenCalled();
+  });
+
   it('keeps the running session and anything newer than the cut', async () => {
     const sessions = await launch();
     await sessions.bind(A);

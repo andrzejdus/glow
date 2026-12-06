@@ -156,8 +156,10 @@
   // starts or ends (or a clean-up removed some), not on every sample.
   let storage = $state<StorageReport | null>(null);
   let cleaning = $state(false);
+  // The count, not the list: the list is replaced at every sample of a running session.
+  const logged = $derived(sessions.list.length);
   $effect(() => {
-    void sessions.list.length;
+    void logged;
     untrack(() => sessions.storage().then((r) => (storage = r), () => undefined));
   });
   const cleanable = $derived(!!storage && firstStop(storage, stopsFor(storage, Date.now()), Date.now()) >= 0);
