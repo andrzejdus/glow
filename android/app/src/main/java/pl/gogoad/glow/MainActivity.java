@@ -1,10 +1,17 @@
 package pl.gogoad.glow;
 
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
+import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
 
@@ -26,5 +33,28 @@ public class MainActivity extends BridgeActivity {
         // safe-area insets Capacitor injects.
         SystemBarStyle bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT);
         EdgeToEdge.enable(this, bars, bars);
+        bridge.addWebViewListener(pageGone);
     }
+
+    /**
+     * The page runs in a process of its own, which can crash (out of memory, say) or be taken back
+     * by Android when memory is short. Left unhandled, Android then ends the whole app, and the
+     * background recorder with it. Handled, only this screen goes: on screen it starts again; off
+     * screen it closes, the recorder carries on, and Glow starts afresh when it is next opened.
+     * (Starting the page again off screen would take the device back from the recorder.)
+     */
+    private final WebViewListener pageGone = new WebViewListener() {
+        @Override
+        public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
+            boolean crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash();
+            boolean onScreen = getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+            Log.w("Glow", "the page's process " + (crashed ? "crashed" : "was taken back") + (onScreen ? ": starting again" : ": closing"));
+            // The dead page's view is of no use to anyone, and nothing else lets go of what it holds.
+            if (webView.getParent() instanceof ViewGroup) ((ViewGroup) webView.getParent()).removeView(webView);
+            webView.destroy();
+            if (onScreen) recreate();
+            else finish();
+            return true;
+        }
+    };
 }
