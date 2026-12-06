@@ -289,6 +289,7 @@ final class Recorder {
             BluetoothDevice device = adapter.getRemoteDevice(address);
             // A direct connection first; if the device does not answer, wait for it in the background.
             gatt = device.connectGatt(context, auto, callback, BluetoothDevice.TRANSPORT_LE);
+            note(auto ? "recorder waits for the device" : "recorder connects");
         } catch (RuntimeException e) {
             giveUp("cannot connect: " + e);
             return;
@@ -303,14 +304,19 @@ final class Recorder {
 
     private final Runnable connectTimeout = () -> {
         if (connected || stopped) return;
-        Log.i(TAG, "no answer, waiting for the device");
+        note("recorder: no connection in " + CONNECT_TIMEOUT_MS / 1000 + " s");
         if (gatt != null) gatt.close();
         gatt = null;
         connect(true);
     };
 
+    /** Into the journal (Background.note). A method, so the timeouts above, set up before `context` is, can use it. */
+    private void note(String what) {
+        Background.note(context, what);
+    }
+
     private void giveUp(String why) {
-        Log.i(TAG, why);
+        note("recorder gives up: " + why);
         close("off");
         events.ended();
     }
@@ -350,7 +356,7 @@ final class Recorder {
 
     /** The link is up, but the device does not answer: as good as gone, so connect again. */
     private void unanswered() {
-        Log.i(TAG, "no answer");
+        note("recorder: connected, but the device does not answer");
         if (gatt != null) gatt.disconnect();
         onDisconnected();
     }
@@ -399,6 +405,7 @@ final class Recorder {
         else craftyConnect();
         queue(() -> {
             ready = true;
+            note("recorder: the device answers");
             long now = System.currentTimeMillis();
             lastRefresh = now;
             lastPoll = now;
@@ -683,7 +690,7 @@ final class Recorder {
      */
     private boolean begin(long now, long cool) {
         if (Background.logFull(context)) {
-            Log.w(TAG, "log full until the app reads it");
+            note("recorder: log full until Glow reads it");
             return false;
         }
         long t0 = ring.isEmpty() ? now : ring.peekFirst().t;
@@ -700,7 +707,7 @@ final class Recorder {
         Background.append(context, lines);
         recording = true;
         awake(true);
-        Log.i(TAG, cool >= 0 ? "recording the cool-down" : "recording");
+        note(cool >= 0 ? "recording the cool-down" : "recording");
         return true;
     }
 
@@ -713,7 +720,7 @@ final class Recorder {
         base.clear();
         base.putAll(latest);
         ring.clear();
-        Log.i(TAG, "recording ended: " + reason);
+        note("recording ended: " + reason);
     }
 
     /** Takes (for WAKE_MS from now) or lets go of the wake lock. Holds LOCK. */
@@ -881,8 +888,13 @@ final class Recorder {
         public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             handler.post(() -> {
                 if (g != gatt) return;
-                if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) onConnected();
-                else if (state == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) onDisconnected();
+                if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    note("recorder: connected");
+                    onConnected();
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                    note((connected ? "recorder: connection lost" : "recorder: could not connect") + " (status " + status + ")");
+                    onDisconnected();
+                }
             });
         }
 

@@ -1,9 +1,11 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import Icon from '../components/Icon.svelte';
+  import { background } from '../lib/background';
   import { conn, tap } from '../lib/connection.svelte';
   import type { DiagnosticValue } from '../lib/devices/types';
   import { clockTime } from '../lib/format';
+  import { parseJournal, type JournalEntry } from '../lib/journal';
   import { locale } from '../lib/locale.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -16,6 +18,13 @@
   let baseline = $state<Record<string, number | null>>({});
   let log = $state<Change[]>([]);
   let copied = $state(false);
+  /** What happened to the background recorder, newest first; empty while background recording is off. */
+  let journal = $state<JournalEntry[]>([]);
+  background?.journal().then((r) => (journal = parseJournal(r.text)), () => undefined);
+  // The day in the phone's language, as the session list has it.
+  const stamp = (t: number) => `${new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${clockTime(t, locale.is24Hour, true)}`;
+  /** Android ended Glow, or refused it something: the lines to look for. */
+  const trouble = (text: string) => /process ended|would not/.test(text);
 
   const bits = Array.from({ length: 16 }, (_, i) => 15 - i);
   const clock = () => clockTime(Date.now(), locale.is24Hour, true);
@@ -102,6 +111,7 @@
               : `${c.time} ${c.label} ${c.source}: ${show(c.from, c.unit, c.scale)} → ${show(c.to, c.unit, c.scale)} ${c.unit ? '' : flips(c.from, c.to)} at ${c.temps}`,
           )
         : ['none']),
+      ...(journal.length ? ['', 'Background recording, newest first:', ...journal.map((e) => `${stamp(e.t)} ${e.text}`)] : []),
     ].join('\n');
   }
 
@@ -188,6 +198,20 @@
         {/each}
       </div>
     </section>
+
+    {#if journal.length}
+      <section class="group">
+        <h2>Background recording</h2>
+        <div class="card log num">
+          {#each journal.slice(0, 300) as e, i (i)}
+            <div class="change event" class:mark={trouble(e.text)}>
+              <span class="c-time">{stamp(e.t)}</span>
+              <span class="c-what">{e.text}</span>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
   </div>
 </div>
 
@@ -338,6 +362,13 @@
   }
   .change.mark .c-what {
     color: var(--orange-ink);
+  }
+  /* The recorder's journal: many lines, most of them routine, so only the marked ones stand out. */
+  .change.event {
+    grid-template-columns: 1fr;
+  }
+  .change.event:not(.mark) .c-what {
+    font-weight: 500;
   }
   .markbtn {
     height: 52px;

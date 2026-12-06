@@ -42,6 +42,12 @@ Glow saves this in its own private app storage on the phone:
   time Glow is opened it turns the log into sessions and hours of operation, then deletes it.
   Switching the setting off deletes it too. When you leave Glow while the device cools down, Glow
   also keeps when the heater went off, for the recorder, until you open Glow again.
+- **Background journal**, only while "Record in the background" is on: when Android reported the
+  device in range or gone, when the recorder started, connected, recorded and stopped, when Glow
+  came on screen or left it, and when and how Android ended Glow (as Android itself reports it).
+  It holds no readings from the device. Glow keeps the newest 96 kB of it (some weeks), shows it
+  on the Diagnostics screen so you can see why a session was not recorded, and copies it with
+  the rest only when you tap "Copy log". Switching the setting off deletes it.
 - **Reheats**: for the last 12 times the device lost Ready while heating (after a draw) and got it
   back, how long that took, and how many degrees below the target it was from the lowest point
   until Ready, about once a second. Glow uses them, and the session log, to show how long until

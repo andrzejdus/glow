@@ -18,6 +18,18 @@ import androidx.annotation.RequiresApi;
 public class PresenceService extends CompanionDeviceService {
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        Background.note(this, "Android bound Glow for the device's presence");
+    }
+
+    @Override
+    public void onDestroy() {
+        Background.note(this, "Android let go of Glow (presence)");
+        super.onDestroy();
+    }
+
+    @Override
     @SuppressWarnings("deprecation") // Android 12 calls this one
     public void onDeviceAppeared(@NonNull String address) {
         Background.setPresent(this, address, true);

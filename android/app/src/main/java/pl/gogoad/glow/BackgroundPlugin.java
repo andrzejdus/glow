@@ -134,6 +134,14 @@ public class BackgroundPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The journal of what happened to the recorder, for Diagnostics: "<ms> <text>" lines, oldest first. */
+    @PluginMethod
+    public void journal(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("text", Background.journal(getContext()));
+        call.resolve(ret);
+    }
+
     /** The app has stored what it replayed. */
     @PluginMethod
     public void done(PluginCall call) {

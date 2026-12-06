@@ -1,9 +1,12 @@
 package pl.gogoad.glow;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Process;
 import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -119,7 +122,7 @@ final class Background {
      */
     static void restore(Context c) {
         boolean around = enabled(c) && prefs(c).getBoolean(AROUND, false);
-        Log.i(TAG, "restarted, device " + (around ? "around" : "not around"));
+        note(c, "Android started the recorder again, device " + (around ? "around" : "not around"));
         synchronized (Background.class) {
             if (around) present = true;
         }
@@ -134,9 +137,12 @@ final class Background {
 
     /** The app came on screen or went off it. */
     static void setVisible(Context c, boolean on) {
+        boolean changed;
         synchronized (Background.class) {
+            changed = visible != on;
             visible = on;
         }
+        if (changed) note(c, on ? "Glow on screen" : "Glow off screen");
         // On screen, the app records any cool-down itself; it says again as it leaves.
         if (on) prefs(c).edit().remove(COOLING_SAID).remove(COOLING_OFF).apply();
         sync(c);
@@ -168,6 +174,7 @@ final class Background {
     /** The app's own connection came up (true) or ended (false). */
     static void setHeld(Context c, boolean on, boolean stillPresent) {
         synchronized (Background.class) {
+            if (held != on) note(c, on ? "Glow's own connection is up" : "Glow's own connection ended" + (stillPresent ? ", device still on" : ""));
             held = on;
             if (!on && stillPresent) present = true;
             persist(c);
@@ -177,6 +184,7 @@ final class Background {
 
     /** The app is gone (activity destroyed or task swiped away): its connection went with it. */
     static void appGone(Context c) {
+        note(c, "Glow's screen closed");
         synchronized (Background.class) {
             if (held) present = true;
             held = false;
@@ -190,7 +198,7 @@ final class Background {
     static void setPresent(Context c, String address, boolean on) {
         String ours = address(c);
         if (ours == null || address == null || !ours.equalsIgnoreCase(address)) return;
-        Log.i(TAG, "device " + (on ? "appeared" : "disappeared"));
+        note(c, "Android: device " + (on ? "appeared" : "disappeared"));
         synchronized (Background.class) {
             present = on;
             persist(c);
@@ -231,9 +239,11 @@ final class Background {
             Intent intent = new Intent(app, RecorderService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(intent);
             else app.startService(intent);
+            note(app, "starting the recorder");
         } catch (RuntimeException e) {
             // ForegroundServiceStartNotAllowedException and the like: nothing to record with.
             Log.w(TAG, "cannot start the recorder", e);
+            note(app, "Android would not start the recorder: " + e.getClass().getSimpleName());
         }
     }
 
@@ -366,13 +376,153 @@ final class Background {
         }
     }
 
-    /** Switching background recording off drops what was not read yet. */
+    /** Switching background recording off drops what was not read yet, and the journal. */
     static void clear(Context c) {
         synchronized (LOCK) {
             //noinspection ResultOfMethodCallIgnored
             current(c).delete();
             //noinspection ResultOfMethodCallIgnored
             taken(c).delete();
+        }
+        synchronized (JOURNAL) {
+            //noinspection ResultOfMethodCallIgnored
+            journalFile(c).delete();
+        }
+    }
+
+    // The journal: what happened to the recorder and when (the device seen by Android, the recorder
+    // started and stopped, Glow ended by Android), so a session that was not recorded can be traced
+    // to the step that did not happen. One line per event, "<ms since epoch> <text>"; the newest
+    // JOURNAL_LIMIT bytes are kept. Written only while background recording is on; Diagnostics shows it.
+
+    private static final Object JOURNAL = new Object();
+    private static final long JOURNAL_LIMIT = 96 * 1024;
+    private static final String EXITS_SEEN = "exitsSeen";
+    /** This process has written its first lines (its start, and how the ones before it ended). Guarded by JOURNAL. */
+    private static boolean introduced;
+
+    private static File journalFile(Context c) {
+        return new File(dir(c), "journal.txt");
+    }
+
+    /** Adds an event to the journal (and to logcat). Takes no other lock, so it is safe under any. */
+    static void note(Context c, String what) {
+        Log.i(TAG, what);
+        Context app = c.getApplicationContext();
+        if (!enabled(app)) return;
+        synchronized (JOURNAL) {
+            StringBuilder out = new StringBuilder();
+            if (!introduced) {
+                introduced = true;
+                exits(app, out);
+                out.append(System.currentTimeMillis()).append(" Glow's process started (").append(Process.myPid()).append(")\n");
+            }
+            out.append(System.currentTimeMillis()).append(' ').append(what.replace('\n', ' ')).append('\n');
+            File f = journalFile(app);
+            try (OutputStream o = new FileOutputStream(f, true)) {
+                o.write(out.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                Log.w(TAG, "cannot write the journal", e);
+                return;
+            }
+            if (f.length() > JOURNAL_LIMIT) trim(f);
+        }
+    }
+
+    /** How Android says Glow's earlier processes ended (Android 11+), each once, at the time it happened. */
+    private static void exits(Context c, StringBuilder out) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        ActivityManager am = c.getSystemService(ActivityManager.class);
+        if (am == null) return;
+        long seen = prefs(c).getLong(EXITS_SEEN, 0);
+        long newest = seen;
+        List<ApplicationExitInfo> list;
+        try {
+            list = am.getHistoricalProcessExitReasons(null, 0, 32);
+        } catch (RuntimeException e) {
+            return;
+        }
+        // Newest first; the journal reads oldest first.
+        for (int i = list.size() - 1; i >= 0; i--) {
+            ApplicationExitInfo x = list.get(i);
+            // The page's own process (WebView) dies with the app, or with its screen; only Glow's counts here.
+            if (x.getTimestamp() <= seen || !c.getPackageName().equals(x.getProcessName())) continue;
+            newest = Math.max(newest, x.getTimestamp());
+            out.append(x.getTimestamp()).append(" Android: Glow's process ended (").append(x.getPid()).append("): ").append(reason(x));
+            out.append(", it was ").append(importance(x.getImportance()));
+            if (x.getDescription() != null) out.append(" [").append(x.getDescription().replace('\n', ' ')).append(']');
+            out.append('\n');
+        }
+        if (newest != seen) prefs(c).edit().putLong(EXITS_SEEN, newest).apply();
+    }
+
+    @androidx.annotation.RequiresApi(api = Build.VERSION_CODES.R)
+    private static String reason(ApplicationExitInfo x) {
+        switch (x.getReason()) {
+            case ApplicationExitInfo.REASON_EXIT_SELF: return "exited by itself";
+            case ApplicationExitInfo.REASON_SIGNALED: return "killed (signal " + x.getStatus() + ")";
+            case ApplicationExitInfo.REASON_LOW_MEMORY: return "killed, the phone was low on memory";
+            case ApplicationExitInfo.REASON_CRASH: return "crashed";
+            case ApplicationExitInfo.REASON_CRASH_NATIVE: return "crashed (native)";
+            case ApplicationExitInfo.REASON_ANR: return "not responding";
+            case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE: return "failed to start";
+            case ApplicationExitInfo.REASON_PERMISSION_CHANGE: return "a permission changed";
+            case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE: return "killed for using too much";
+            case ApplicationExitInfo.REASON_USER_REQUESTED: return "stopped by the user or an update";
+            case ApplicationExitInfo.REASON_USER_STOPPED: return "the user was stopped";
+            case ApplicationExitInfo.REASON_DEPENDENCY_DIED: return "something it needs died";
+            case ApplicationExitInfo.REASON_OTHER: return "killed by the system";
+            default: return "reason " + x.getReason();
+        }
+    }
+
+    private static String importance(int importance) {
+        if (importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return "on screen";
+        if (importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) return "recording or connected (foreground service)";
+        if (importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) return "visible";
+        if (importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE) return "kept for the device's presence, recorder not running";
+        if (importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) return "in the background";
+        return "idle (cached)";
+    }
+
+    /** Keeps the newer half, from the start of a line. Holds JOURNAL. */
+    private static void trim(File f) {
+        try {
+            byte[] all;
+            try (InputStream in = new FileInputStream(f)) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                copy(in, o);
+                all = o.toByteArray();
+            }
+            int from = (int) Math.max(0, all.length - JOURNAL_LIMIT / 2);
+            while (from < all.length && all[from] != '\n') from++;
+            from = Math.min(all.length, from + 1);
+            File tmp = new File(f.getPath() + ".tmp");
+            try (OutputStream o = new FileOutputStream(tmp)) {
+                o.write(all, from, all.length - from);
+            }
+            if (!tmp.renameTo(f)) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "cannot trim the journal", e);
+        }
+    }
+
+    /** The journal as it is, oldest first. */
+    static String journal(Context c) {
+        synchronized (JOURNAL) {
+            File f = journalFile(c);
+            if (!f.exists()) return "";
+            try (InputStream in = new FileInputStream(f)) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                copy(in, o);
+                return o.toString(StandardCharsets.UTF_8.name());
+            } catch (IOException e) {
+                Log.w(TAG, "cannot read the journal", e);
+                return "";
+            }
         }
     }
 

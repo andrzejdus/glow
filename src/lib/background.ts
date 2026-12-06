@@ -30,6 +30,11 @@ interface BackgroundPlugin {
    * the cool-down; the recorder carries it on.
    */
   hide(options: { heaterOffAt: number | null }): Promise<void>;
+  /**
+   * What happened to the recorder and when ("<ms> <text>" lines, see journal.ts): kept on the phone
+   * while background recording is on, shown in Diagnostics.
+   */
+  journal(): Promise<{ text: string }>;
   /** The replayed log is stored; the recorder drops it. */
   done(): Promise<void>;
   /** The app's own connection ended; `present` when it let a device that is still on go. */

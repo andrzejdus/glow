@@ -75,7 +75,9 @@ VENTY · VEAZY · CRAFTY · CRAFTY+ · VOLCANO HYBRID
   takes, and Clean up removes the sessions older than a week, a month, up to a year, if you want
   the space back. Firmware update, factory reset and analysis are left out on purpose.
 - 🧪 **Device diagnostics.** Live raw registers with changed bits highlighted and a copyable
-  change log, for working out what undocumented bits mean.
+  change log, for working out what undocumented bits mean. With background recording on, also a
+  journal of what happened to the recorder (the device seen by Android, the recorder started and
+  stopped, Glow ended by Android), to see why a session was not recorded.
 - 🎮 **Demo mode.** "Try without a device" on the Connect screen simulates a VENTY or a VOLCANO.
 
 ## Supported devices

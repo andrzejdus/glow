@@ -55,6 +55,7 @@ public class RecorderService extends Service {
         if (intent == null) Background.restore(this);
         // Within seconds of startForegroundService(), whatever happens next.
         if (!show(true)) {
+            Background.note(this, "Android would not let the recorder run in the foreground");
             instance = null;
             stopSelf();
             return START_NOT_STICKY;
@@ -75,6 +76,7 @@ public class RecorderService extends Service {
             }
         }
         if (mode == Background.Mode.NONE) {
+            if (!stopping) Background.note(this, Background.appHasIt() ? "recorder stopped: Glow is on screen" : "recorder stopped: no device");
             stopping = true;
             // A start from now on goes through startForegroundService() again.
             instance = null;
@@ -113,6 +115,7 @@ public class RecorderService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
+        Background.note(this, "Glow swiped away from the recent apps");
         // Swiped away from the recent apps: the app's own connection went with its screen.
         Background.appGone(this);
     }
