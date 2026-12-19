@@ -55,8 +55,9 @@ VENTY · VEAZY · CRAFTY · CRAFTY+ · VOLCANO HYBRID
   current), split into heat-up, holding, boost and after off, next to the device's own count of
   the capacity used.
 - 🌙 **Records in the background** (Android 12+, off until you switch it on in Settings). Android
-  wakes Glow when the device comes into range, Glow connects and logs the session with the app
-  closed (with a notification while it does), and the next time you open Glow the session is in
+  Glow waits for the device in the background (with a notification, the way fitness-band apps keep
+  theirs), connects when it is switched on nearby and logs the session with the app closed, and
+  the next time you open Glow the session is in
   Stats as if you had watched it, even with the device switched off by then. Leave Glow while the
   device cools down and it records the rest of the cool-down too. If Android's battery optimization could stop it, Settings says
   so and opens the battery settings.

@@ -17,13 +17,16 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 
 /**
- * The foreground service behind background recording. Android shows its notification for as long
- * as it runs: while it records, and while it waits for the device to answer.
+ * The foreground service behind background recording. It runs for as long as background recording
+ * is on and Glow is off screen, and Android shows its notification all that time: while it records,
+ * and while it waits for the device.
  */
 public class RecorderService extends Service {
 
     private static final String CHANNEL = "background";
     private static final int NOTIFICATION = 1;
+    /** After the recorder gave up (Bluetooth off, say), a new one tries this much later. */
+    private static final long RETRY_MS = 60_000;
 
     /** The running service, so the app's calls reach it without another start. */
     static volatile RecorderService instance;
@@ -107,10 +110,16 @@ public class RecorderService extends Service {
                 synchronized (Background.LOCK) {
                     Background.recorder = null;
                 }
-                // Gone until the system sees it again.
                 Background.gone(RecorderService.this);
+                Background.note(RecorderService.this, "recorder tries again in " + RETRY_MS / 1000 + " s");
+                main.removeCallbacks(retry);
+                main.postDelayed(retry, RETRY_MS);
             });
         }
+    };
+
+    private final Runnable retry = () -> {
+        if (instance == this && !stopping) sync();
     };
 
     @Override
@@ -122,6 +131,7 @@ public class RecorderService extends Service {
 
     @Override
     public void onDestroy() {
+        main.removeCallbacks(retry);
         if (recorder != null) recorder.stop("off");
         recorder = null;
         synchronized (Background.LOCK) {

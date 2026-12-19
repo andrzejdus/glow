@@ -68,7 +68,7 @@ final class Recorder {
     interface Events {
         /** Connected, recording or waiting changed. */
         void changed();
-        /** The recorder gave up (no device, bootloader, Bluetooth off); it is closed. */
+        /** The recorder gave up (Bluetooth off, bootloader); it is closed. A device that is away is waited for instead. */
         void ended();
     }
 
@@ -97,8 +97,6 @@ final class Recorder {
     private static final long CONNECT_TIMEOUT_MS = 15_000;
     /** The values the drivers read on connect take seconds; without them by now, the device is not answering. */
     private static final long READY_MS = 20_000;
-    /** Waiting this long for a device that does not answer, the recorder leaves it to the system's next sighting. */
-    private static final long WAIT_MS = 120_000;
     /**
      * The longest a recording keeps the CPU awake: the wake lock lets go by itself then, should an
      * exit path ever miss it. Notifications still wake the phone after that, only the 1 s tick and
@@ -287,7 +285,10 @@ final class Recorder {
         }
         try {
             BluetoothDevice device = adapter.getRemoteDevice(address);
-            // A direct connection first; if the device does not answer, wait for it in the background.
+            // A direct connection first; if the device does not answer, wait for it in the background,
+            // for as long as it takes: Android connects when the device advertises again. The system's
+            // own word that the device is back (PresenceService) never came on a OnePlus 7 Pro
+            // (Android 12) in 11 days of use, so the recorder does not leave it to that.
             gatt = device.connectGatt(context, auto, callback, BluetoothDevice.TRANSPORT_LE);
             note(auto ? "recorder waits for the device" : "recorder connects");
         } catch (RuntimeException e) {
@@ -295,12 +296,8 @@ final class Recorder {
             return;
         }
         if (!auto) handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
-        else handler.postDelayed(waitTimeout, WAIT_MS);
     }
 
-    private final Runnable waitTimeout = () -> {
-        if (!connected && !stopped) giveUp("the device did not come back");
-    };
 
     private final Runnable connectTimeout = () -> {
         if (connected || stopped) return;
@@ -341,7 +338,6 @@ final class Recorder {
     private void onConnected() {
         connected = true;
         handler.removeCallbacks(connectTimeout);
-        handler.removeCallbacks(waitTimeout);
         handler.postDelayed(readyTimeout, READY_MS);
         events.changed();
         // A moment for the link to settle before discovery, as many stacks need.
@@ -354,7 +350,7 @@ final class Recorder {
         if (connected && !ready && !stopped) unanswered();
     };
 
-    /** The link is up, but the device does not answer: as good as gone, so connect again. */
+    /** The link is up, but the device does not answer: as good as gone, so wait for it again. */
     private void unanswered() {
         note("recorder: connected, but the device does not answer");
         if (gatt != null) gatt.disconnect();
@@ -376,7 +372,6 @@ final class Recorder {
         awaitingFirmware = false;
         handler.removeCallbacks(tick);
         handler.removeCallbacks(connectTimeout);
-        handler.removeCallbacks(waitTimeout);
         handler.removeCallbacks(firmwareTimeout);
         handler.removeCallbacks(readyTimeout);
         synchronized (Background.LOCK) {
@@ -390,13 +385,10 @@ final class Recorder {
         gatt = null;
         if (stopped) return;
         if (was) events.changed();
-        // Still in range (Permanent Bluetooth, or the link just dropped): wait for it. Otherwise the
-        // system tells the app when it is back.
-        if (Background.present()) connect(true);
-        else {
-            close("lost");
-            events.ended();
-        }
+        // Switched off, out of range or not answering: wait until it is back. No timer: OnePlus freezes
+        // an app's process with the screen off, foreground service or not, and a timer waits with it,
+        // while Android's answer to a pending connection wakes the process.
+        connect(true);
     }
 
     private void discovered() {

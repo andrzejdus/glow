@@ -23,10 +23,12 @@ import java.util.List;
  * Background recording: who owns the device right now, and the log the recorder writes.
  *
  * While Glow is on screen, the app's own connection (the web layer, through the Bluetooth plugin)
- * has the device to itself. Off screen the web layer stops running, so once the device is around
- * (the system's companion-device presence, or the app's own connection still up) RecorderService
- * connects by itself, alongside the app's connection if there is one (Android lets an app have
- * several connections to a device over one link), and logs what the device sends. The app replays
+ * has the device to itself. Off screen the web layer stops running, so RecorderService runs for as
+ * long as background recording is on: it waits for the device, connects when it is around,
+ * alongside the app's connection if there is one (Android lets an app have several connections to a
+ * device over one link), and logs what the device sends. It starts when Glow leaves the screen,
+ * after the phone starts and after an update (StartReceiver), and when the system says the device
+ * came into range (PresenceService), where the system does. The app replays
  * that log through its own drivers when it is back, so the protocols stay written once, in
  * TypeScript.
  *
@@ -129,10 +131,9 @@ final class Background {
     }
 
     static synchronized Mode mode(Context c) {
-        if (!enabled(c) || visible) return Mode.NONE;
-        // The app's connection in the background says the device is there, but the app no longer
-        // hears it: Android stops the web layer of an app that is off screen.
-        return present || held || (recorder != null && recorder.connected()) ? Mode.RECORD : Mode.NONE;
+        // Off screen the recorder waits for the device whether it is around or not: Android stops the
+        // web layer of an app that is off screen, and does not always say when the device is back.
+        return !enabled(c) || visible ? Mode.NONE : Mode.RECORD;
     }
 
     /** The app came on screen or went off it. */
@@ -206,23 +207,18 @@ final class Background {
         sync(c);
     }
 
-    /** The recorder gave up on the device: gone, with any connection the app still thought it had. */
+    /** The recorder gave up (see Recorder.Events.ended): gone, with any connection the app still thought it had. */
     static void gone(Context c) {
         synchronized (Background.class) {
             present = false;
             held = false;
             persist(c);
         }
-        sync(c);
     }
 
     /** On screen: the app takes over whatever the recorder had. */
     static synchronized boolean appHasIt() {
         return visible;
-    }
-
-    static synchronized boolean present() {
-        return present;
     }
 
     /** Starts, changes or stops the service to match mode(). */

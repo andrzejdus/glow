@@ -59,9 +59,10 @@ diagnostics screen is open, and is copied to the clipboard only when you tap "Co
 
 "Record in the background" is off unless you turn it on in Settings. Turning it on asks Android to
 associate Glow with that one device (Android's own "Allow Glow to manage …?" dialog). From then on,
-Android tells Glow when the device comes into Bluetooth range, even while Glow is closed, and Glow
-connects to it and records as described above, with a notification showing while it does. Turning
-the setting off removes the association.
+Glow waits for that device in the background, even while Glow is closed and after the phone
+restarts, connects to it when it is switched on nearby and records as described above, with a
+notification showing for as long as it waits or records. Turning the setting off removes the
+association and ends the waiting.
 
 "Debugging from a computer" is off unless you turn it on in Settings. While it is on, a computer
 that you have allowed to debug your phone (Android's USB or wireless debugging, in Developer
@@ -90,8 +91,9 @@ applies.
 |---|---|
 | Nearby devices (Bluetooth scan and connect), Android 12 and newer | To find your device and talk to it. Glow declares that it never uses Bluetooth scans to work out your location. Other Bluetooth devices seen during a scan are ignored and not kept. |
 | Location (approximate and precise), Android 11 and older only | Those Android versions allow Bluetooth scans only with location access. Glow never reads your location, asks for it only while the app is open, and never in the background. |
-| Companion device: device presence, running and starting in the background (Android 12 and newer) | Only after you turn on "Record in the background" and allow Android's dialog: Android then tells Glow when that one device comes into range, and lets Glow start its recorder while Glow is closed. |
-| Foreground service (connected device) | The background recorder runs as a foreground service, with a notification, while it is connected to the device or waiting for it. |
+| Companion device: device presence, running and starting in the background (Android 12 and newer) | Only after you turn on "Record in the background" and allow Android's dialog: Android then lets Glow run its recorder while Glow is closed, and on some phones tells Glow when that one device comes into range. |
+| Foreground service (connected device) | The background recorder runs as a foreground service, with a notification, for as long as "Record in the background" is on and Glow is not on screen: it waits for the device and records while it is connected. |
+| Run at startup | Only while "Record in the background" is on: the background recorder starts again after the phone restarts or Glow is updated. |
 | Keep awake (wake lock) | Only while the background recorder records a session, from heater on until the cool-down ends (or the rest of a cool-down, when you left Glow during it), for at most 30 minutes at a time: the phone's processor stays awake so readings keep coming with the screen off. The screen is not kept on. |
 | Notifications, Android 13 and newer | To show that notification. Glow asks when you turn on "Record in the background", and shows no other notifications. |
 | Vibration | A short tap of feedback when you press a control. |

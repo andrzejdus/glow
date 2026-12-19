@@ -686,8 +686,8 @@ class Connection {
     if (!this.demo) background?.release({ present: false }).catch(() => undefined);
     if (this.phase !== 'connected' && this.phase !== 'reconnecting') return;
     if (hidden() && this.recordsInBackground()) {
-      // Switched off or out of range with Glow in the background: Android says when it is back,
-      // and the background recorder takes it from there.
+      // Switched off or out of range with Glow in the background: the background recorder waits
+      // for it and takes it from there.
       this.generation++;
       this.away = true;
       this.phase = 'reconnecting';

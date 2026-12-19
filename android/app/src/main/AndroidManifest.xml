@@ -33,6 +33,15 @@
             android:name=".RecorderService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!-- Starts the recorder again after the phone starts or Glow is updated, when background recording is on. -->
+        <receiver
+            android:name=".StartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".PresenceService"
             android:exported="true"
@@ -69,6 +78,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Background recording, only while it is on: the recorder starts again after the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Keeps the CPU awake while the recorder records a session (heater on until its cool-down ends,
          at most 30 minutes at a time), so readings keep coming with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />

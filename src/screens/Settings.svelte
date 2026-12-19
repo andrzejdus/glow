@@ -381,8 +381,9 @@
           <div class="text">
             <div class="name"><label for="background">Record in the background</label></div>
             <div class="desc">
-              Records sessions while Glow is closed: Android wakes Glow when the {d.model} is switched on nearby, and shows
-              a notification while Glow is connected. Glow lets go of the {d.model} for a moment while you allow it.
+              Records sessions while Glow is closed: Glow waits for the {d.model} in the background and connects when it is
+              switched on nearby, with a notification showing all the while. Glow lets go of the {d.model} for a moment
+              while you allow it.
             </div>
           </div>
           <Toggle id="background" label="Record in the background" on={bgOn} onchange={(on) => conn.setBackground(on)} />
