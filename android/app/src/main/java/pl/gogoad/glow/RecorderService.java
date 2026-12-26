@@ -5,8 +5,11 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
@@ -15,6 +18,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 /**
  * The foreground service behind background recording. It runs for as long as background recording
@@ -46,7 +50,24 @@ public class RecorderService extends Service {
         super.onCreate();
         thread = new HandlerThread("glow-recorder");
         thread.start();
+        ContextCompat.registerReceiver(this, bluetooth, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
     }
+
+    /**
+     * Bluetooth came back on: a recorder that gave up because it was off starts again now, not at the
+     * next retry, which OnePlus holds back for as long as it keeps the process frozen (up to a quarter
+     * of an hour, seen). The broadcast wakes the process.
+     */
+    private final BroadcastReceiver bluetooth = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) != BluetoothAdapter.STATE_ON) return;
+            if (recorder != null || instance != RecorderService.this || stopping) return;
+            Background.note(RecorderService.this, "Bluetooth on");
+            main.removeCallbacks(retry);
+            sync();
+        }
+    };
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -132,6 +153,7 @@ public class RecorderService extends Service {
     @Override
     public void onDestroy() {
         main.removeCallbacks(retry);
+        unregisterReceiver(bluetooth);
         if (recorder != null) recorder.stop("off");
         recorder = null;
         synchronized (Background.LOCK) {
